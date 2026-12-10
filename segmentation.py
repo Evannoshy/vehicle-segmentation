@@ -15,8 +15,8 @@ import imageio_ffmpeg
 import numpy as np
 
 
-# i change these settings before running the file.
-# i keep relative paths next to this script, or use a full path to another folder.
+# change these settings before running the file.
+# keep relative paths next to this script, or use a full path to another folder.
 VIDEO_PATH = "traffic.mp4"
 OUTPUT_PATH = ""
 SHOW_PREVIEW = True
@@ -29,12 +29,12 @@ IMAGE_SIZE = 960
 MAX_FRAMES = 0
 DECODER = "auto"
 
-# i leave output_path empty for a cached preview, or set it to an mp4 filename.
-# i turn show_preview off to process without a window.
-# i use zero for output_width to keep the original size, or max_frames to use the whole clip.
-# i set road_top to 0.375 if i want to ignore the top 37.5 percent during detection.
-# i can use "0" for device if my pytorch installation supports an nvidia gpu.
-# i can use "mps" for apple silicon, or "ffmpeg" for decoder if opencv cannot read the clip.
+# leave output_path empty for a cached preview, or set it to an mp4 filename.
+# turn show_preview off to process without a window.
+# use zero for output_width to keep the original size, or max_frames to use the whole clip.
+# set road_top to 0.375 to ignore the top 37.5 percent during detection.
+# use "0" for device if pytorch supports an nvidia gpu.
+# use "mps" for apple silicon, or "ffmpeg" for decoder if opencv cannot read the clip.
 
 COLORS = [
     (255, 190, 40),
@@ -145,7 +145,7 @@ def open_video_reader(source_path, decoder):
         "size": None,
     }
 
-    # i try the first frame now so i can fall back before processing starts.
+    # try the first frame now to allow a fallback before processing starts.
     if decoder == "auto":
         capture = cv2.VideoCapture(str(source_path))
         try:
@@ -181,7 +181,7 @@ def open_video_reader(source_path, decoder):
 
 
 def read_video_frame(reader):
-    # i return the frame saved during the initial check before reading another one.
+    # return the frame saved during the initial check before reading another one.
     if reader["first_frame"] is not None:
         frame = reader["first_frame"]
         reader["first_frame"] = None
@@ -205,7 +205,7 @@ def resize_frame(frame, output_width):
     original_width = frame.shape[1]
     scaled_height = original_height * output_width / original_width
 
-    # i keep both dimensions even because the video encoder needs them.
+    # keep both dimensions even because the video encoder needs them.
     new_height = round(scaled_height / 2) * 2
     new_height = max(2, new_height)
     new_width = output_width // 2 * 2
@@ -214,7 +214,7 @@ def resize_frame(frame, output_width):
 
 
 def get_drawing_polygon(vehicle_polygon, y_offset):
-    # i move the outline back onto the full frame after detecting on a crop.
+    # move the outline back onto the full frame after detecting on a crop.
     position_offset = [0, y_offset]
     shifted_polygon = vehicle_polygon + position_offset
     rounded_polygon = np.rint(shifted_polygon)
@@ -229,7 +229,7 @@ def draw_vehicle_mask(output_frame, polygon, color):
     cv2.fillPoly(mask, [polygon], 255)
     vehicle_pixels = mask > 0
 
-    # i mix the existing pixels with the mask color to keep the vehicle visible.
+    # mix the existing pixels with the mask color to keep the vehicle visible.
     original_pixels = output_frame[vehicle_pixels]
     overlay_color = np.array(color)
     blended_pixels = original_pixels * 0.58 + overlay_color * 0.42
@@ -238,7 +238,7 @@ def draw_vehicle_mask(output_frame, polygon, color):
 
 
 def draw_vehicle_label(output_frame, box, class_names, identity, color, y_offset):
-    # i move the coordinates off the gpu before converting them to a numpy array.
+    # move the coordinates off the gpu before converting them to a numpy array.
     box_coordinates = box.xyxy[0]
     top_left_coordinates = box_coordinates[:2]
     cpu_coordinates = top_left_coordinates.cpu()
@@ -276,7 +276,7 @@ def render_vehicles(frame, result, y_offset):
         else:
             identity = index + 1
 
-        # i wrap the color index around the palette when the ids get larger.
+        # wrap the color index around the palette when the ids get larger.
         color_index = (identity - 1) % len(COLORS)
         color = COLORS[color_index]
 
@@ -324,7 +324,7 @@ def load_model(model_path):
     default_model_path = PROJECT_FOLDER / "models" / "yolo11m-seg.pt"
     model_source = str(model_path)
     if model_path == default_model_path and not model_path.exists():
-        # i let ultralytics download the default weights on the first run.
+        # let ultralytics download the default weights on the first run.
         model_source = "yolo11m-seg.pt"
 
     model = YOLO(model_source)
@@ -405,8 +405,8 @@ def export_with_audio(silent_path, source_path, output_path, frame_count, fps):
     duration = frame_count / fps
     ffmpeg_path = imageio_ffmpeg.get_ffmpeg_exe()
 
-    # i copy the processed video and take audio from the source if it has any.
-    # i use -n so an existing output cannot be overwritten, even after validation.
+    # copy the processed video and take audio from the source if it has any.
+    # use -n so an existing output cannot be overwritten, even after validation.
     command = [
         ffmpeg_path, "-v", "error", "-n",
         "-i", str(silent_path), "-i", str(source_path),
@@ -487,7 +487,7 @@ def process_video(settings, cancel_event=None):
             message = message + " -> " + str(settings["output"])
         print(message, flush=True)
     finally:
-        # i close the encoder before removing the reader or closing any windows.
+        # close the encoder before removing the reader or closing any windows.
         if encoder is not None:
             stop_video_encoder(encoder)
         if reader is not None:
@@ -506,7 +506,7 @@ def get_preview_path(settings):
     if model_path.exists():
         model_modified = model_path.stat().st_mtime_ns
 
-    # i include the file details, settings and code so changed runs get a fresh preview.
+    # include the file details, settings and code so changed runs get a fresh preview.
     signature = {
         "source": str(source_path),
         "size": source_details.st_size,
@@ -534,7 +534,7 @@ def get_preview_path(settings):
 
 
 def prepare_preview_worker(settings, log_path, cancel_event):
-    # i keep processing in this child process and leave windows in the main one.
+    # keep processing in this child process and leave windows in the main one.
     with log_path.open("w", encoding="utf-8", buffering=1) as log_file:
         with redirect_stdout(log_file), redirect_stderr(log_file):
             try:
@@ -586,7 +586,7 @@ def prepare_preview(settings, preview_path):
         preview_settings["show_preview"] = False
         preview_settings["output"] = pending_path
 
-        # i use spawn on every platform so the child starts without a copy of the window.
+        # use spawn on every platform so the child starts without a copy of the window.
         context = multiprocessing.get_context("spawn")
         cancel_event = context.Event()
         worker = context.Process(
@@ -660,7 +660,7 @@ def main():
 
 
 if __name__ == "__main__":
-    # i need this guard so a spawned preview process does not start the app again.
+    # this guard prevents a spawned preview process from starting the app again.
     multiprocessing.freeze_support()
     try:
         main()
