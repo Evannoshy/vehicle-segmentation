@@ -20,6 +20,7 @@ import numpy as np
 VIDEO_PATH = "traffic.mp4"
 OUTPUT_PATH = ""
 SHOW_PREVIEW = True
+SMOOTH_PLAYBACK = False
 SHOW_TITLE = True
 OUTPUT_WIDTH = 1080
 ROAD_TOP = 0.0
@@ -29,8 +30,9 @@ IMAGE_SIZE = 960
 MAX_FRAMES = 0
 DECODER = "auto"
 
-# leave output_path empty for a cached preview, or set it to an mp4 filename.
+# leave output_path empty for preview only, or set it to an mp4 filename.
 # turn show_preview off to process without a window.
+# turn smooth_playback on to prepare the whole clip before playing it at normal speed.
 # use zero for output_width to keep the original size, or max_frames to use the whole clip.
 # set road_top to 0.375 to ignore the top 37.5 percent during detection.
 # use "0" for device if pytorch supports an nvidia gpu.
@@ -72,6 +74,7 @@ def get_settings():
         "source": source_path,
         "output": output_path,
         "show_preview": SHOW_PREVIEW,
+        "smooth_playback": SMOOTH_PLAYBACK,
         "show_title": SHOW_TITLE,
         "width": OUTPUT_WIDTH,
         "road_top": ROAD_TOP,
@@ -434,6 +437,8 @@ def process_video(settings, cancel_event=None):
             return
         reader = open_video_reader(settings["source"], settings["decoder"])
         fps = reader["fps"]
+        if settings["show_preview"]:
+            print("Loading the model. The video will appear after the first frame is processed.", flush=True)
         model = load_model(settings["model"])
 
         temporary_folder = tempfile.TemporaryDirectory()
@@ -465,6 +470,8 @@ def process_video(settings, cancel_event=None):
                 delay = round(frame_milliseconds - elapsed_seconds * 1000)
                 if exit_requested(delay):
                     break
+                if frame_count == 1:
+                    print("Preview started. Press Q or Esc in the video window to stop.", flush=True)
 
             max_frames = settings["max_frames"]
             if max_frames > 0 and frame_count >= max_frames:
@@ -653,7 +660,12 @@ def preview_video(settings):
 def main():
     settings = get_settings()
     validate_settings(settings)
-    if settings["show_preview"] and settings["output"] is None:
+    use_cached_preview = (
+        settings["show_preview"]
+        and settings["smooth_playback"]
+        and settings["output"] is None
+    )
+    if use_cached_preview:
         preview_video(settings)
     else:
         process_video(settings)

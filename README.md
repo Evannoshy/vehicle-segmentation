@@ -23,13 +23,16 @@ Put a local video next to `segmentation.py` and set `VIDEO_PATH` to its filename
 VIDEO_PATH = "traffic.mp4"
 OUTPUT_PATH = ""
 SHOW_PREVIEW = True
+SMOOTH_PLAYBACK = False
 ```
 
 ```powershell
 .\.venv\Scripts\python.exe segmentation.py
 ```
 
-The model weights download on the first run. No training is needed. Preparing a preview can take longer than the clip, especially on the CPU. Matching runs reuse the saved preview in `.cache/previews`. Preview playback is silent. Press Q or Escape in the window to stop, or press Ctrl+C in the terminal.
+The model weights download on the first run. No training is needed. The video appears after the first frame is processed, then updates as each frame is ready. Playback can be slower than the original clip, especially on the CPU. Preview playback is silent. Press Q or Escape in the window to stop, or press Ctrl+C in the terminal.
+
+Set `SMOOTH_PLAYBACK = True` to process the whole clip first and then play it at normal speed. This can take several minutes. Matching runs reuse the saved preview in `.cache/previews`.
 
 ## Save a video
 
@@ -48,6 +51,7 @@ The export keeps the source audio when there is any. Existing output files are n
 | `VIDEO_PATH` | `"traffic.mp4"` | Local input video |
 | `OUTPUT_PATH` | `""` | Empty for preview only; set an MP4 filename to export |
 | `SHOW_PREVIEW` | `True` | Set to `False` to run without a window |
+| `SMOOTH_PLAYBACK` | `False` | Set to `True` to prepare a cached clip before playback; applies when no export path is set |
 | `SHOW_TITLE` | `True` | Show the title above the vehicles |
 | `OUTPUT_WIDTH` | `1080` | Use `0` to keep the source resolution |
 | `ROAD_TOP` | `0.0` | Fraction of the top to exclude from detection |
