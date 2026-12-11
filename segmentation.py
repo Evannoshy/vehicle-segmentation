@@ -22,11 +22,13 @@ OUTPUT_PATH = ""
 SHOW_PREVIEW = True
 SMOOTH_PLAYBACK = False
 SHOW_TITLE = True
-OUTPUT_WIDTH = 1080
+OUTPUT_WIDTH = 720
 ROAD_TOP = 0.0
-MODEL_PATH = "models/yolo11m-seg.pt"
-DEVICE = "cpu"
-IMAGE_SIZE = 960
+MODEL_PATH = "models/yolo11n-seg.pt"
+DEVICE = "auto"
+HALF_PRECISION = True
+GPU_CPU_THREADS = 4
+IMAGE_SIZE = 640
 MAX_FRAMES = 0
 DECODER = "auto"
 
@@ -35,8 +37,11 @@ DECODER = "auto"
 # turn smooth_playback on to prepare the whole clip before playing it at normal speed.
 # use zero for output_width to keep the original size, or max_frames to use the whole clip.
 # set road_top to 0.375 to ignore the top 37.5 percent during detection.
-# use "0" for device if pytorch supports an nvidia gpu.
+# leave device on "auto" to use a supported gpu, or fall back to the cpu.
+# use "0" for device to select the first nvidia gpu explicitly.
 # use "mps" for apple silicon, or "ffmpeg" for decoder if opencv cannot read the clip.
+# half_precision uses faster gpu calculations and stays off on the cpu or apple silicon.
+# gpu_cpu_threads limits helper threads so cpu work does not hold up the gpu.
 
 COLORS = [
     (255, 190, 40),
@@ -80,6 +85,8 @@ def get_settings():
         "road_top": ROAD_TOP,
         "model": model_path,
         "device": DEVICE,
+        "half_precision": HALF_PRECISION,
+        "gpu_cpu_threads": GPU_CPU_THREADS,
         "image_size": IMAGE_SIZE,
         "max_frames": MAX_FRAMES,
         "decoder": DECODER,
@@ -117,6 +124,9 @@ def validate_settings(settings):
 
     if settings["decoder"] not in ["auto", "ffmpeg"]:
         raise ValueError('DECODER must be "auto" or "ffmpeg".')
+    gpu_cpu_threads = settings["gpu_cpu_threads"]
+    if type(gpu_cpu_threads) is not int or gpu_cpu_threads <= 0:
+        raise ValueError("GPU_CPU_THREADS must be a positive integer.")
 
 
 def read_ffmpeg_frame(reader):
@@ -228,15 +238,29 @@ def get_drawing_polygon(vehicle_polygon, y_offset):
 def draw_vehicle_mask(output_frame, polygon, color):
     frame_height = output_frame.shape[0]
     frame_width = output_frame.shape[1]
-    mask = np.zeros((frame_height, frame_width), dtype=np.uint8)
-    cv2.fillPoly(mask, [polygon], 255)
+    left, top, width, height = cv2.boundingRect(polygon)
+    right = min(frame_width, left + width)
+    bottom = min(frame_height, top + height)
+    left = max(0, left)
+    top = max(0, top)
+    if left >= right or top >= bottom:
+        return
+
+    # draw only inside this vehicle's bounds instead of scanning the whole frame.
+    vehicle_region = output_frame[top:bottom, left:right]
+    region_height = bottom - top
+    region_width = right - left
+    mask = np.zeros((region_height, region_width), dtype=np.uint8)
+    local_polygon = polygon - [left, top]
+    local_polygon = local_polygon.astype(np.int32)
+    cv2.fillPoly(mask, [local_polygon], 255)
     vehicle_pixels = mask > 0
 
     # mix the existing pixels with the mask color to keep the vehicle visible.
-    original_pixels = output_frame[vehicle_pixels]
+    original_pixels = vehicle_region[vehicle_pixels]
     overlay_color = np.array(color)
     blended_pixels = original_pixels * 0.58 + overlay_color * 0.42
-    output_frame[vehicle_pixels] = blended_pixels.astype(np.uint8)
+    vehicle_region[vehicle_pixels] = blended_pixels.astype(np.uint8)
     cv2.polylines(output_frame, [polygon], True, color, 2, cv2.LINE_AA)
 
 
@@ -324,19 +348,47 @@ def exit_requested(delay=15):
 def load_model(model_path):
     from ultralytics import YOLO
 
-    default_model_path = PROJECT_FOLDER / "models" / "yolo11m-seg.pt"
+    default_model_path = PROJECT_FOLDER / "models" / "yolo11n-seg.pt"
     model_source = str(model_path)
     if model_path == default_model_path and not model_path.exists():
         # let ultralytics download the default weights on the first run.
-        model_source = "yolo11m-seg.pt"
+        model_source = "yolo11n-seg.pt"
 
     model = YOLO(model_source)
     return model
 
 
+def choose_device(requested_device):
+    if requested_device != "auto":
+        return requested_device
+
+    import torch
+
+    if torch.cuda.is_available():
+        return "0"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def set_cpu_threads(device, thread_count):
+    if device in ["cpu", "mps"]:
+        return
+
+    import torch
+
+    torch.set_num_threads(thread_count)
+    cv2.setNumThreads(thread_count)
+
+
 def track_vehicles(model, frame, settings):
     crop_start = int(frame.shape[0] * settings["road_top"])
     road_frame = frame[crop_start:]
+    gpu_selected = settings["device"] not in ["cpu", "mps"]
+    use_half_precision = settings["half_precision"] and gpu_selected
+    precision = 32
+    if use_half_precision:
+        precision = 16
 
     results = model.track(
         road_frame,
@@ -345,6 +397,7 @@ def track_vehicles(model, frame, settings):
         iou=0.65,
         imgsz=settings["image_size"],
         device=settings["device"],
+        quantize=precision,
         verbose=False,
         retina_masks=True,
         persist=True,
@@ -428,6 +481,7 @@ def cancellation_requested(cancel_event):
 
 
 def process_video(settings, cancel_event=None):
+    settings = settings.copy()
     reader = None
     encoder = None
     temporary_folder = None
@@ -437,7 +491,10 @@ def process_video(settings, cancel_event=None):
             return
         reader = open_video_reader(settings["source"], settings["decoder"])
         fps = reader["fps"]
+        settings["device"] = choose_device(settings["device"])
+        set_cpu_threads(settings["device"], settings["gpu_cpu_threads"])
         if settings["show_preview"]:
+            print("Using device: " + str(settings["device"]), flush=True)
             print("Loading the model. The video will appear after the first frame is processed.", flush=True)
         model = load_model(settings["model"])
 
@@ -524,6 +581,7 @@ def get_preview_path(settings):
         "model_modified": model_modified,
         "device": settings["device"],
         "image_size": settings["image_size"],
+        "half_precision": settings["half_precision"],
         "show_title": settings["show_title"],
         "max_frames": settings["max_frames"],
         "decoder": settings["decoder"],
