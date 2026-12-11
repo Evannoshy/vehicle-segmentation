@@ -1,31 +1,35 @@
 # Vehicle segmentation
 
-I use a pretrained YOLO11 model to segment and track cars, buses and trucks in a video. OpenCV draws the masks, outlines and labels. ByteTrack keeps track of vehicles between frames.
+A Python demo that adds masks and tracking IDs to cars, buses and trucks in a video. It uses a pretrained YOLO11n model, ByteTrack and OpenCV.
 
-This is my rewrite of [chrisoh-zip's instance-segmentation project](https://github.com/chrisoh-zip/instance-segmentation). I split the work into functions and put the settings at the top of the file so I can follow and change each step.
+I started with [chrisoh-zip's project](https://github.com/chrisoh-zip/instance-segmentation) while learning how segmentation works. I rewrote it with smaller functions and settings at the top of the file so I could follow each step.
 
-<img src="demo-preview.jpg" alt="Before-and-after view of a tracked vehicle on a Singapore street" width="520">
+[![Vehicle masks and tracking IDs on a Singapore street](demo-preview.jpg)](vehicle-segmentation-footage.mp4)
 
-## What I worked on
+[Watch or download the demo](vehicle-segmentation-footage.mp4)
 
-- Split video reading, tracking, drawing, playback and export into small functions.
-- Added automatic GPU selection and FP16 inference, with CPU fallback.
-- Reduced mask drawing to each vehicle's bounding area instead of scanning the whole image for every vehicle.
-- Compared CPU helper-thread settings after GPU acceleration was working.
-- Kept smooth cached playback, immediate preview and exports with source audio.
+The video is just the processed footage, played at the source frame rate. Traffic footage is from Pexels.
+
+## Changes
+
+- Separate functions for reading video, tracking vehicles, drawing masks and exporting.
+- GPU selection and FP16 inference when supported, with a CPU fallback.
+- Mask drawing limited to each vehicle's bounds.
+- Immediate preview, with cached playback still available.
+- MP4 exports that keep the original audio when there is any.
 
 ## Performance notes
 
-One local comparison used the same YOLO11n model, 640-pixel model input, 720-wide video, GPU and precision settings:
+I compared helper-thread settings on an RTX 5070 Laptop GPU, using YOLO11n, a 640-pixel model input and a 720-wide video:
 
 | CPU helper threads | Processing rate |
 | --- | --- |
 | Default thread settings | 13.97 FPS |
 | 4 threads | 19.15 FPS |
 
-These are warmed measurements of 120 frames on an RTX 5070 Laptop GPU, after three warm-up runs. They include reading, resizing, inference and drawing, but exclude model loading, display pacing and video encoding. They are not an accuracy score or a sustained full-video FPS claim. Results vary by hardware, footage and system load; shorter reruns gave different figures. The recorded results are in [benchmark-results.json](benchmark-results.json).
+Each run timed 120 frames after three warm-up runs. This includes reading, resizing, inference and drawing. Loading the model, displaying frames and encoding video are excluded. Shorter reruns gave different figures, so these numbers are a sample rather than a full-video FPS claim. The results are saved in [benchmark-results.json](benchmark-results.json).
 
-Run `python benchmark.py` to compare the two thread settings on a local clip. The LinkedIn demo uses recorded model output played at the source video's 24 FPS.
+Run `python benchmark.py` to repeat the comparison with a local clip.
 
 ## Setup
 
