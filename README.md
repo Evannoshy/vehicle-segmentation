@@ -4,6 +4,29 @@ I use a pretrained YOLO11 model to segment and track cars, buses and trucks in a
 
 This is my rewrite of [chrisoh-zip's instance-segmentation project](https://github.com/chrisoh-zip/instance-segmentation). I split the work into functions and put the settings at the top of the file so I can follow and change each step.
 
+<img src="demo-preview.jpg" alt="Before-and-after view of a tracked vehicle on a Singapore street" width="520">
+
+## What I worked on
+
+- Split video reading, tracking, drawing, playback and export into small functions.
+- Added automatic GPU selection and FP16 inference, with CPU fallback.
+- Reduced mask drawing to each vehicle's bounding area instead of scanning the whole image for every vehicle.
+- Compared CPU helper-thread settings after GPU acceleration was working.
+- Kept smooth cached playback, immediate preview and exports with source audio.
+
+## Performance notes
+
+One local comparison used the same YOLO11n model, 640-pixel model input, 720-wide video, GPU and precision settings:
+
+| CPU helper threads | Processing rate |
+| --- | --- |
+| Default thread settings | 13.97 FPS |
+| 4 threads | 19.15 FPS |
+
+These are warmed measurements of 120 frames on an RTX 5070 Laptop GPU, after three warm-up runs. They include reading, resizing, inference and drawing, but exclude model loading, display pacing and video encoding. They are not an accuracy score or a sustained full-video FPS claim. Results vary by hardware, footage and system load; shorter reruns gave different figures. The recorded results are in [benchmark-results.json](benchmark-results.json).
+
+Run `python benchmark.py` to compare the two thread settings on a local clip. The LinkedIn demo uses recorded model output played at the source video's 24 FPS.
+
 ## Setup
 
 Python 3.12 is recommended. In the project folder:

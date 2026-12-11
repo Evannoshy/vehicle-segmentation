@@ -1,0 +1,23 @@
+{
+  "device": "0",
+  "model": "yolo11n-seg.pt",
+  "image_size": 640,
+  "output_width": 720,
+  "warmup_runs": 3,
+  "includes": "reading, resizing, inference and drawing",
+  "excludes": "model loading, display pacing and encoding",
+  "default_threads": {
+    "torch_threads": 24,
+    "opencv_threads": 32,
+    "frames": 120,
+    "seconds": 8.589,
+    "fps": 13.97
+  },
+  "limited_threads": {
+    "torch_threads": 4,
+    "opencv_threads": 4,
+    "frames": 120,
+    "seconds": 6.266,
+    "fps": 19.15
+  }
+}
